@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Repeat Timer</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0c0c0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Timer">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0c0c0d;
+    --ink: #f0eee6;
+    --ink-dim: #7a7975;
+    --ink-faint: #45443f;
+    --work: #e3b341;
+    --work-dim: rgba(227,179,65,0.14);
+    --rest: #6fa8a0;
+    --rest-dim: rgba(111,168,160,0.14);
+    --line: #232323;
+    --danger: #b5675f;
+    --ring-track: #1c1c1c;
+    --radius: 3px;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{
+    margin:0;
+    min-height:100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding: 32px 20px;
+  }
+
+  .app{
+    width:100%;
+    max-width: 380px;
+  }
+
+  .eyebrow{
+    font-size: 11px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    text-align:center;
+    margin-bottom: 36px;
+  }
+
+  .eyebrow strong{
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  /* ---------- Dial ---------- */
+
+  .dial-wrap{
+    position: relative;
+    width: 260px;
+    height: 260px;
+    margin: 0 auto;
+  }
+
+  .dial-wrap svg{
+    width:100%;
+    height:100%;
+    transform: rotate(-90deg);
+  }
+
+  .ring-track{
+    fill:none;
+    stroke: var(--ring-track);
+    stroke-width: 2;
+  }
+
+  .ring-progress{
+    fill:none;
+    stroke: var(--work);
+    stroke-width: 2;
+    stroke-linecap: butt;
+  }
+
+  @media (prefers-reduced-motion: no-preference){
+    .ring-progress{ transition: stroke-dashoffset 0.2s linear, stroke 0.4s ease; }
+  }
+
+  .dial-center{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+  }
+
+  .phase-label{
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    height: 14px;
+  }
+
+  .phase-label.work{ color: var(--work); }
+  .phase-label.rest{ color: var(--rest); }
+
+  .time{
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 300;
+    font-size: 56px;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height:1;
+  }
+
+  .rep-readout{
+    font-size: 12px;
+    color: var(--ink-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    height: 14px;
+  }
+
+  /* ---------- Ledger (signature element) ---------- */
+
+  .ledger{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap: 6px;
+    min-height: 20px;
+    margin: 28px 0 8px;
+    flex-wrap: wrap;
+  }
+
+  .tick{
+    width: 4px;
+    height: 16px;
+    background: var(--ink-faint);
+    border-radius: 1px;
+  }
+
+  @media (prefers-reduced-motion: no-preference){
+    .tick{ transition: background 0.3s ease, height 0.3s ease; }
+  }
+
+  .tick.done{ background: var(--work); height: 16px; }
+  .tick.active{ background: var(--work); height: 22px; }
+
+  .infinity{
+    font-size: 20px;
+    color: var(--work);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  @media (prefers-reduced-motion: no-preference){
+    .infinity.pulse{ animation: pulse 1.6s ease-in-out infinite; }
+  }
+
+  @keyframes pulse{
+    0%,100%{ opacity: 1; }
+    50%{ opacity: 0.35; }
+  }
+
+  /* ---------- Sections ---------- */
+
+  .section{
+    margin-top: 34px;
+  }
+
+  .section-label{
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-bottom: 12px;
+    display:flex;
+    justify-content: space-between;
+    align-items:center;
+  }
+
+  .row{
+    display:flex;
+    gap:8px;
+  }
+
+  button{
+    font-family: inherit;
+    cursor:pointer;
+  }
+
+  .preset-row button{
+    flex:1;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    padding: 10px 0;
+    border-radius: var(--radius);
+  }
+
+  .preset-row button.selected{
+    border-color: var(--work);
+    color: var(--work);
+  }
+
+  .preset-row button:disabled{ opacity: 0.35; cursor:not-allowed; }
+
+  .custom-time{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap: 6px;
+    margin-top: 10px;
+    font-family: 'IBM Plex Mono', monospace;
+    color: var(--ink-dim);
+    font-size: 13px;
+  }
+
+  .custom-time input{
+    width: 44px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    text-align:center;
+    padding: 4px 0;
+  }
+
+  .custom-time input:disabled{ opacity: 0.35; }
+  .custom-time span{ color: var(--ink-faint); }
+
+  /* toggle switch */
+
+  .toggle-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 4px 0;
+  }
+
+  .toggle-row .label{
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .switch{
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: var(--line);
+    border: none;
+    position: relative;
+    padding: 0;
+  }
+
+  .switch .knob{
+    position:absolute;
+    top:3px; left:3px;
+    width:16px; height:16px;
+    border-radius:50%;
+    background: var(--ink-dim);
+  }
+
+  @media (prefers-reduced-motion: no-preference){
+    .switch .knob{ transition: left 0.18s ease, background 0.18s ease; }
+    .switch{ transition: background 0.18s ease; }
+  }
+
+  .switch.on{ background: var(--work-dim); }
+  .switch.on .knob{ left: 21px; background: var(--work); }
+
+  /* steppers */
+
+  .sub-controls{
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference){
+    .sub-controls{ transition: max-height 0.25s ease, opacity 0.2s ease; }
+  }
+
+  .sub-controls.open{
+    max-height: 200px;
+    opacity: 1;
+    margin-top: 14px;
+  }
+
+  .stepper-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .stepper-row .label{
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+
+  .stepper{
+    display:flex;
+    align-items:center;
+    gap: 2px;
+  }
+
+  .stepper button{
+    width: 26px;
+    height: 26px;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    font-size: 15px;
+    line-height: 1;
+    border-radius: var(--radius);
+  }
+
+  .stepper button:disabled{ opacity: 0.3; cursor:not-allowed; }
+
+  .stepper .value{
+    width: 52px;
+    text-align:center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    background: transparent;
+    border: none;
+    color: var(--ink);
+    padding: 0;
+    -moz-appearance: textfield;
+  }
+
+  .stepper .value::-webkit-outer-spin-button,
+  .stepper .value::-webkit-inner-spin-button{
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .stepper .value:disabled{ opacity: 0.4; }
+
+  .stepper .value.inf{ color: var(--work); }
+
+  .stepper .unit{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--ink-dim);
+    margin-left: -4px;
+    margin-right: 4px;
+  }
+
+  .inf-toggle{
+    width: 26px; height: 26px;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    margin-left: 6px;
+  }
+
+  .inf-toggle.selected{
+    border-color: var(--work);
+    color: var(--work);
+  }
+
+  fieldset{ border:none; padding:0; margin:0; }
+  fieldset:disabled{ opacity: 0.4; }
+
+  /* ---------- Actions ---------- */
+
+  .actions{
+    display:flex;
+    gap: 10px;
+    margin-top: 40px;
+  }
+
+  .btn-primary{
+    flex: 1;
+    background: var(--work);
+    color: #14110a;
+    border: none;
+    font-weight: 500;
+    font-size: 14px;
+    letter-spacing: 0.03em;
+    padding: 14px 0;
+    border-radius: var(--radius);
+  }
+
+  .btn-primary.running{
+    background: transparent;
+    color: var(--work);
+    border: 1px solid var(--work);
+  }
+
+  .btn-ghost{
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    font-size: 14px;
+    padding: 14px 18px;
+    border-radius: var(--radius);
+  }
+
+  .btn-ghost:hover{ border-color: var(--danger); color: var(--danger); }
+
+  button:focus-visible, input:focus-visible{
+    outline: 1px solid var(--work);
+    outline-offset: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="dial-wrap">
+    <svg viewBox="0 0 260 260">
+      <circle class="ring-track" cx="130" cy="130" r="124"></circle>
+      <circle id="ringProgress" class="ring-progress" cx="130" cy="130" r="124"></circle>
+    </svg>
+    <div class="dial-center">
+      <div id="phaseLabel" class="phase-label">Ready</div>
+      <div id="timeDisplay" class="time">01:00</div>
+      <div id="repReadout" class="rep-readout">&nbsp;</div>
+    </div>
+  </div>
+
+  <div id="ledger" class="ledger"></div>
+
+  <div class="section">
+    <div class="section-label">Duration</div>
+    <div class="row preset-row" id="presetRow">
+      <button data-sec="60">1m</button>
+      <button data-sec="120">2m</button>
+      <button data-sec="180">3m</button>
+      <button data-sec="300">5m</button>
+    </div>
+    <div class="custom-time">
+      <input id="mmInput" type="number" min="0" max="99" value="01" aria-label="Minutes">
+      <span>:</span>
+      <input id="ssInput" type="number" min="0" max="59" value="00" aria-label="Seconds">
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="toggle-row">
+      <span class="label">Repeat</span>
+      <button id="repeatToggle" class="switch" aria-pressed="false">
+        <span class="knob"></span>
+      </button>
+    </div>
+
+    <div id="subControls" class="sub-controls">
+      <fieldset id="repsFieldset">
+        <div class="stepper-row">
+          <span class="label">Reps</span>
+          <div class="stepper">
+            <button id="repsMinus" type="button">–</button>
+            <input id="repsValue" class="value" type="number" min="1" max="99" inputmode="numeric" aria-label="Number of reps">
+            <button id="repsPlus" type="button">+</button>
+            <button id="repsInfBtn" class="inf-toggle" type="button" aria-label="Infinite reps">∞</button>
+          </div>
+        </div>
+        <div class="stepper-row">
+          <span class="label">Delay between reps</span>
+          <div class="stepper">
+            <button id="delayMinus" type="button">–</button>
+            <input id="delayValue" class="value" type="number" min="0" max="600" inputmode="numeric" aria-label="Delay in seconds">
+            <span class="unit">s</span>
+            <button id="delayPlus" type="button">+</button>
+          </div>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="startBtn" class="btn-primary">Start</button>
+    <button id="resetBtn" class="btn-ghost">Reset</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const RADIUS = 124;
+  const CIRC = 2 * Math.PI * RADIUS;
+
+  const ring = document.getElementById('ringProgress');
+  ring.style.strokeDasharray = CIRC.toFixed(2);
+  ring.style.strokeDashoffset = '0';
+
+  const timeDisplay = document.getElementById('timeDisplay');
+  const phaseLabel = document.getElementById('phaseLabel');
+  const repReadout = document.getElementById('repReadout');
+  const ledger = document.getElementById('ledger');
+
+  const mmInput = document.getElementById('mmInput');
+  const ssInput = document.getElementById('ssInput');
+  const presetRow = document.getElementById('presetRow');
+
+  const repeatToggle = document.getElementById('repeatToggle');
+  const subControls = document.getElementById('subControls');
+  const repsFieldset = document.getElementById('repsFieldset');
+  const repsValue = document.getElementById('repsValue');
+  const repsMinus = document.getElementById('repsMinus');
+  const repsPlus = document.getElementById('repsPlus');
+  const repsInfBtn = document.getElementById('repsInfBtn');
+  const delayValue = document.getElementById('delayValue');
+  const delayMinus = document.getElementById('delayMinus');
+  const delayPlus = document.getElementById('delayPlus');
+
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  // ---- config ----
+  let mainDurationSec = 60;
+  let repeatOn = false;
+  let repsTotal = 3;      // null = infinite
+  let repsInfinite = false;
+  let delaySec = 0;
+
+  // ---- runtime state ----
+  let phase = 'idle';     // idle | work | rest | done
+  let currentRep = 1;
+  let phaseDurationMs = mainDurationSec * 1000;
+  let phaseStartTs = 0;
+  let phaseElapsedBeforePause = 0;
+  let rafId = null;
+  let audioCtx = null;
+
+  function fmt(sec){
+    sec = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(sec/60).toString().padStart(2,'0');
+    const s = Math.floor(sec%60).toString().padStart(2,'0');
+    return m+':'+s;
+  }
+
+  function getAudioCtx(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioCtx;
+  }
+
+  function beep(freq, durationMs, gainVal){
+    try{
+      const ctx = getAudioCtx();
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      g.gain.value = 0;
+      osc.connect(g); g.connect(ctx.destination);
+      const now = ctx.currentTime;
+      g.gain.linearRampToValueAtTime(gainVal, now + 0.008);
+      g.gain.linearRampToValueAtTime(0, now + durationMs/1000);
+      osc.start(now);
+      osc.stop(now + durationMs/1000 + 0.02);
+    }catch(e){}
+  }
+
+  // main rep complete: clearer, a touch louder
+  function playWorkBeep(){ beep(880, 160, 0.28); }
+  // delay complete: shorter, quieter
+  function playRestBeep(){ beep(660, 70, 0.10); }
+
+  // ---- UI: duration selection ----
+
+  function setDurationFromPreset(sec, btn){
+    mainDurationSec = sec;
+    mmInput.value = String(Math.floor(sec/60)).padStart(2,'0');
+    ssInput.value = String(sec%60).padStart(2,'0');
+    [...presetRow.children].forEach(b => b.classList.remove('selected'));
+    if(btn) btn.classList.add('selected');
+    resetToIdleDisplay();
+  }
+
+  presetRow.addEventListener('click', (e)=>{
+    if(phase !== 'idle') return;
+    const btn = e.target.closest('button');
+    if(!btn) return;
+    setDurationFromPreset(parseInt(btn.dataset.sec,10), btn);
+  });
+
+  function readCustomDuration(){
+    let m = parseInt(mmInput.value,10); if(isNaN(m)||m<0) m=0;
+    let s = parseInt(ssInput.value,10); if(isNaN(s)||s<0) s=0;
+    if(s>59) s=59;
+    mainDurationSec = Math.max(1, m*60+s);
+    [...presetRow.children].forEach(b => b.classList.remove('selected'));
+    resetToIdleDisplay();
+  }
+
+  mmInput.addEventListener('change', readCustomDuration);
+  ssInput.addEventListener('change', readCustomDuration);
+
+  // ---- UI: repeat toggle ----
+
+  repeatToggle.addEventListener('click', ()=>{
+    if(phase !== 'idle') return;
+    repeatOn = !repeatOn;
+    repeatToggle.classList.toggle('on', repeatOn);
+    repeatToggle.setAttribute('aria-pressed', String(repeatOn));
+    subControls.classList.toggle('open', repeatOn);
+    repsFieldset.disabled = !repeatOn;
+    renderLedger();
+  });
+
+  // ---- UI: reps (stepper + direct type) ----
+
+  function renderReps(){
+    repsValue.disabled = repsInfinite;
+    if(repsInfinite){
+      repsValue.value = '';
+      repsValue.placeholder = '\u221E';
+      repsValue.classList.add('inf');
+      repsInfBtn.classList.add('selected');
+    } else {
+      repsValue.value = String(repsTotal);
+      repsValue.classList.remove('inf');
+      repsInfBtn.classList.remove('selected');
+    }
+    renderLedger();
+  }
+
+  repsMinus.addEventListener('click', ()=>{
+    if(phase !== 'idle' || repsInfinite) return;
+    repsTotal = Math.max(1, repsTotal - 1);
+    renderReps();
+  });
+  repsPlus.addEventListener('click', ()=>{
+    if(phase !== 'idle' || repsInfinite) return;
+    repsTotal = Math.min(99, repsTotal + 1);
+    renderReps();
+  });
+  repsInfBtn.addEventListener('click', ()=>{
+    if(phase !== 'idle') return;
+    repsInfinite = !repsInfinite;
+    renderReps();
+  });
+  repsValue.addEventListener('change', ()=>{
+    if(phase !== 'idle' || repsInfinite) return;
+    let n = parseInt(repsValue.value, 10);
+    if(isNaN(n)) n = repsTotal;
+    repsTotal = Math.min(99, Math.max(1, n));
+    renderReps();
+  });
+
+  // ---- UI: delay (stepper + direct type) ----
+  // Step sequence: 0 -> 3 -> 5 -> 10 -> 15 -> 20 ... (multiples of 5 from 5 up)
+
+  function delayStepUp(sec){
+    if(sec < 3) return 3;
+    if(sec < 5) return 5;
+    return Math.min(600, (Math.floor(sec / 5) + 1) * 5);
+  }
+  function delayStepDown(sec){
+    if(sec <= 3) return 0;
+    if(sec <= 5) return 3;
+    return Math.max(5, (Math.ceil(sec / 5) - 1) * 5);
+  }
+
+  function renderDelay(){
+    delayValue.value = delaySec;
+  }
+  delayMinus.addEventListener('click', ()=>{
+    if(phase !== 'idle') return;
+    delaySec = delayStepDown(delaySec);
+    renderDelay();
+  });
+  delayPlus.addEventListener('click', ()=>{
+    if(phase !== 'idle') return;
+    delaySec = delayStepUp(delaySec);
+    renderDelay();
+  });
+  delayValue.addEventListener('change', ()=>{
+    if(phase !== 'idle') return;
+    let n = parseInt(delayValue.value, 10);
+    if(isNaN(n)) n = delaySec;
+    delaySec = Math.min(600, Math.max(0, n));
+    renderDelay();
+  });
+
+  // ---- ledger (signature element) ----
+
+  function renderLedger(){
+    ledger.innerHTML = '';
+    if(!repeatOn){
+      return;
+    }
+    if(repsInfinite){
+      const span = document.createElement('span');
+      span.className = 'infinity' + (phase==='work' || phase==='rest' ? ' pulse' : '');
+      span.textContent = '∞';
+      ledger.appendChild(span);
+      return;
+    }
+    for(let i=1; i<=repsTotal; i++){
+      const tick = document.createElement('div');
+      tick.className = 'tick';
+      if(i < currentRep) tick.classList.add('done');
+      else if(i === currentRep && phase !== 'idle' && phase !== 'done') tick.classList.add('active');
+      else if(phase === 'done') tick.classList.add('done');
+      ledger.appendChild(tick);
+    }
+  }
+
+  // ---- ring + display ----
+
+  function updateRing(remainingMs, totalMs, kind){
+    const frac = totalMs > 0 ? Math.max(0, remainingMs / totalMs) : 0;
+    ring.style.strokeDashoffset = (CIRC * (1 - frac)).toFixed(2);
+    ring.style.stroke = kind === 'rest' ? 'var(--rest)' : 'var(--work)';
+  }
+
+  function resetToIdleDisplay(){
+    phase = 'idle';
+    currentRep = 1;
+    timeDisplay.textContent = fmt(mainDurationSec);
+    phaseLabel.textContent = 'Ready';
+    phaseLabel.className = 'phase-label';
+    repReadout.textContent = '\u00A0';
+    ring.style.stroke = 'var(--work)';
+    ring.style.strokeDashoffset = '0';
+    renderLedger();
+    setControlsEnabled(true);
+    startBtn.textContent = 'Start';
+    startBtn.classList.remove('running');
+  }
+
+  function setControlsEnabled(enabled){
+    [...presetRow.children].forEach(b => b.disabled = !enabled);
+    mmInput.disabled = !enabled;
+    ssInput.disabled = !enabled;
+    repeatToggle.disabled = !enabled;
+    repsFieldset.disabled = !enabled || !repeatOn;
+  }
+
+  // ---- engine ----
+
+  function beginPhase(kind, durationMs){
+    phase = kind;
+    phaseDurationMs = durationMs;
+    phaseElapsedBeforePause = 0;
+    phaseStartTs = performance.now();
+    const label = kind === 'work' ? (repeatOn ? 'Work' : 'Running') : 'Rest';
+    phaseLabel.textContent = label;
+    phaseLabel.className = 'phase-label ' + (kind === 'rest' ? 'rest' : 'work');
+    updateRepReadout();
+    renderLedger();
+    tick();
+  }
+
+  function updateRepReadout(){
+    if(!repeatOn){ repReadout.textContent = '\u00A0'; return; }
+    repReadout.textContent = 'Rep ' + currentRep + ' / ' + (repsInfinite ? '\u221E' : repsTotal);
+  }
+
+  function tick(){
+    if(phase !== 'work' && phase !== 'rest') return;
+    const now = performance.now();
+    const elapsed = phaseElapsedBeforePause + (now - phaseStartTs);
+    const remaining = phaseDurationMs - elapsed;
+
+    updateRing(remaining, phaseDurationMs, phase);
+    timeDisplay.textContent = fmt(remaining/1000);
+
+    if(remaining <= 0){
+      onPhaseComplete();
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function onPhaseComplete(){
+    cancelAnimationFrame(rafId);
+
+    if(phase === 'work'){
+      playWorkBeep();
+
+      const finishedLastRep = repeatOn && !repsInfinite && currentRep >= repsTotal;
+      const shouldContinue = repeatOn && !finishedLastRep;
+
+      if(!shouldContinue){
+        finish();
+        return;
+      }
+      if(delaySec > 0){
+        beginPhase('rest', delaySec * 1000);
+      } else {
+        currentRep += 1;
+        beginPhase('work', mainDurationSec * 1000);
+      }
+      return;
+    }
+
+    if(phase === 'rest'){
+      playRestBeep();
+      currentRep += 1;
+      beginPhase('work', mainDurationSec * 1000);
+      return;
+    }
+  }
+
+  function finish(){
+    phase = 'done';
+    phaseLabel.textContent = 'Complete';
+    phaseLabel.className = 'phase-label';
+    timeDisplay.textContent = '00:00';
+    ring.style.strokeDashoffset = CIRC.toFixed(2);
+    renderLedger();
+    setControlsEnabled(true);
+    startBtn.textContent = 'Start';
+    startBtn.classList.remove('running');
+  }
+
+  // ---- start / pause / reset ----
+
+  startBtn.addEventListener('click', ()=>{
+    getAudioCtx();
+
+    if(phase === 'idle' || phase === 'done'){
+      readCustomDuration();
+      currentRep = 1;
+      setControlsEnabled(false);
+      startBtn.textContent = 'Pause';
+      startBtn.classList.add('running');
+      beginPhase('work', mainDurationSec * 1000);
+      return;
+    }
+
+    if(phase === 'work' || phase === 'rest'){
+      // pause
+      cancelAnimationFrame(rafId);
+      phaseElapsedBeforePause += performance.now() - phaseStartTs;
+      const pausedKind = phase;
+      phase = 'paused-' + pausedKind;
+      startBtn.textContent = 'Resume';
+      phaseLabel.textContent = 'Paused';
+      return;
+    }
+
+    if(phase.indexOf('paused-') === 0){
+      const kind = phase.replace('paused-','');
+      phase = kind;
+      phaseStartTs = performance.now();
+      phaseLabel.textContent = kind === 'work' ? (repeatOn ? 'Work' : 'Running') : 'Rest';
+      phaseLabel.className = 'phase-label ' + (kind === 'rest' ? 'rest' : 'work');
+      startBtn.textContent = 'Pause';
+      tick();
+      return;
+    }
+  });
+
+  resetBtn.addEventListener('click', ()=>{
+    cancelAnimationFrame(rafId);
+    resetToIdleDisplay();
+  });
+
+  // ---- init ----
+  setDurationFromPreset(60, presetRow.children[0]);
+  renderReps();
+  renderDelay();
+  resetToIdleDisplay();
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('sw.js').catch(()=>{});
+    });
+  }
+})();
+</script>
+
+</body>
+</html>
